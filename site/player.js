@@ -181,8 +181,12 @@ window.Player = (() => {
       case "hint":
         if (!round || m.no !== round.no) break;
         hints.push(m.h);
-        UI.renderHints("#p-hints", "#p-hints-empty", hints);
-        if (m.h.w) toast(`💡 힌트: ‘${m.h.w}’ (${m.h.by} +2점)`);
+        latest = mine.find((g) => g.w === m.h.w) || hintRow(m.h);
+        renderBoard();
+        toast(`💡 힌트: ‘${m.h.w}’ (${m.h.by} +2점)`);
+        break;
+      case "nohint":
+        if (round && m.no === round.no) toast("더 가까운 추측이 없어 이번 힌트는 건너뜁니다");
         break;
       case "end":
         if (round) round.frozen = elapsed();
@@ -235,9 +239,10 @@ window.Player = (() => {
     if (!w || !round) return;
     if (!conn) { msg("방장과 연결되어 있지 않습니다."); return; }
     const dup = mine.find((g) => g.w === w);
-    if (dup) {
-      latest = dup;
-      msg(`‘${w}’은(는) 이미 추측한 단어입니다.`);
+    const hh = hintOf(w);
+    if (dup || hh) {
+      latest = dup || hintRow(hh);
+      msg(dup ? `‘${w}’은(는) 이미 추측한 단어입니다.` : `‘${w}’은(는) 이미 힌트로 공개된 단어입니다.`);
       input.value = "";
       renderBoard();
       return;
@@ -250,22 +255,39 @@ window.Player = (() => {
   }
 
   // ------------------------------------------------------------ 화면
+  // 힌트는 hidden_word 처럼 추측 표 안에 💡 줄로 넣는다.
+  // 내가 이미 넣은 단어가 힌트가 되면 따로 줄을 만들지 않는다. 제공자·시각은 마우스를 올리면 보인다.
+  const hintOf = (w) => hints.find((h) => h.w === w);
+  const hintRow = (h) => ({ w: h.w, score: h.score, rank: h.rank, hint: h });
+  function boardRows() {
+    const own = new Set(mine.map((g) => g.w));
+    return [...mine, ...hints.filter((h) => !own.has(h.w)).map(hintRow)];
+  }
+
   function row(g) {
     const tr = el("tr");
     if (g.correct) tr.className = "correct";
     if (g.after) tr.classList.add("after");
-    const no = el("td", "c-no", g.after ? `+${g.idx}` : String(g.idx));
+    const no = el("td", "c-no", g.hint ? "💡" : g.after ? `+${g.idx}` : String(g.idx));
     if (g.after) no.title = "라운드가 끝난 뒤 추측 (점수에 들어가지 않음)";
-    tr.append(no, el("td", "word", g.w), el("td", "c-score", HW.fmt(g.score)), HW.proxCell(g));
+    const word = el("td", "word", g.w);
+    const h = g.hint || hintOf(g.w);
+    if (h) {
+      const t = `힌트 ${h.k} · ${UI.clock(h.at)} 공개 · ${h.by} +2점`;
+      no.title = t;
+      word.title = t;
+    }
+    tr.append(no, word, el("td", "c-score", HW.fmt(g.score)), HW.proxCell(g));
     return tr;
   }
 
   function renderBoard() {
-    const list = [...mine].sort((a, b) => (b.correct - a.correct) || (b.score - a.score));
+    const rows = boardRows();
+    const list = rows.sort((a, b) => (b.correct - a.correct) || (b.score - a.score));
     $("#latest").replaceChildren(latest ? row(latest) : "");
     $("#list").replaceChildren(...list.map(row));
-    $("#empty").hidden = mine.length > 0;
-    $("#guesses").hidden = mine.length === 0;
+    $("#empty").hidden = rows.length > 0;
+    $("#guesses").hidden = rows.length === 0;
   }
 
   function renderWait() {
@@ -310,7 +332,6 @@ window.Player = (() => {
     $("#p-s10").textContent = HW.fmt(round.s10);
     $("#p-s1000").textContent = HW.fmt(round.s1000);
     $("#guess").placeholder = endMsg ? "다른 단어의 순위도 확인" : "추측할 단어를 입력하세요";
-    UI.renderHints("#p-hints", "#p-hints-empty", hints);
     renderResult();
     renderBoard();
   }

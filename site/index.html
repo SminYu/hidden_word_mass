@@ -117,7 +117,7 @@
         <section class="col">
           <h3>힌트</h3>
           <ol id="a-hints" class="hints"></ol>
-          <p class="empty hints-empty" id="a-hints-empty">30초마다 가장 가까운 추측이 공개됩니다.</p>
+          <p class="empty hints-empty" id="a-hints-empty">30초마다 직전 힌트보다 가까운 추측이 있으면 공개됩니다.</p>
         </section>
       </div>
     </section>
@@ -159,11 +159,6 @@
 
       <div id="p-result-card"></div>
 
-      <section class="hint-box">
-        <h3>힌트 <span class="cap">30초마다 전체에서 가장 가까운 추측 공개</span></h3>
-        <ol id="p-hints" class="hints"></ol>
-        <p class="empty hints-empty" id="p-hints-empty">아직 공개된 힌트가 없습니다.</p>
-      </section>
 
       <section class="board">
         <table id="guesses" aria-label="추측한 단어">
@@ -173,7 +168,7 @@
           <tbody id="latest"></tbody>
           <tbody id="list"></tbody>
         </table>
-        <p id="empty" class="empty">아직 추측한 단어가 없습니다. 아무 단어나 넣어 보세요.</p>
+        <p id="empty" class="empty">아직 추측한 단어가 없습니다. 아무 단어나 넣어 보세요. 30초마다 공개되는 힌트(💡)도 이 표에 들어옵니다.</p>
       </section>
     </section>
   </section>
@@ -183,7 +178,7 @@
   <h2>게임 방법</h2>
   <ul>
     <li>모든 참가자가 같은 비밀 단어를 맞힙니다. 단어를 입력하면 정답과의 <b>문맥적·의미적 유사도</b>와, 정답과 가까운 1,000개 안이면 <b>순위</b>가 나옵니다. 내 추측은 나만 봅니다.</li>
-    <li>라운드가 시작되고 <b>30초마다</b>, 지금까지 모든 참가자의 추측 중 정답에 가장 가까운 단어가 <b>힌트</b>로 모두에게 공개됩니다. 그 단어를 추측한 사람은 <b>+2점</b>을 받습니다. 이미 공개된 단어는 다시 힌트가 되지 않습니다.</li>
+    <li>라운드가 시작되고 <b>30초마다</b>, 지금까지 모든 참가자의 추측 중 정답에 가장 가까운 단어가 <b>힌트</b>로 모두에게 공개됩니다. 그 단어를 추측한 사람은 <b>+2점</b>을 받습니다. 힌트는 내 추측 표에 💡 줄로 들어옵니다. 직전 힌트보다 더 가까운 추측이 없으면 그 회차는 힌트 없이 넘어갑니다.</li>
     <li>정답을 <b>가장 먼저</b> 맞힌 사람은 <b>+10점</b>을 받고, 그 즉시 라운드가 끝나 정답이 공개됩니다.</li>
     <li>정답의 파생어(예: 정답 ‘가공’ ↔ ‘가공하다’)는 🔥로 표시되고, 정답을 바로 알려 주므로 힌트로 공개되지 않습니다.</li>
     <li>라운드가 끝날 때마다 점수 순위가 나오고, 정해진 라운드를 모두 마치면 최종 순위가 나옵니다.</li>

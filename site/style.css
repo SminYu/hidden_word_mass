@@ -213,7 +213,6 @@ th.c-num, th.c-cnt { text-align: right; }
 .hint-score { color: var(--muted); font-variant-numeric: tabular-nums; }
 .hint-bar { margin: 4px 0 2px; }
 .hint-by { font-size: 13px; color: var(--win); text-align: right; }
-.hint-box { margin-top: 16px; }
 .hints-empty { padding: 8px 0; text-align: left; }
 
 .result .round-tag { margin: 0 0 4px; font-size: 13px; color: var(--muted); }

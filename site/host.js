@@ -152,23 +152,28 @@ window.Host = (() => {
   }
 
   // ------------------------------------------------------------ 힌트 (30초마다)
-  // 지금까지 모든 참가자의 추측 중 아직 공개되지 않은, 정답과 가장 가까운 단어.
+  // 지금까지 모든 참가자의 추측 중 정답과 가장 가까운 단어를 공개한다.
+  // 단, 직전 힌트보다 더 가까운(순위가 높은) 추측이 없으면 이번 회차는 건너뛴다 (힌트·점수 없음).
   // 정답·파생어는 정답을 그대로 알려 주므로 제외. 같은 단어를 여럿이 넣었으면 먼저 넣은 사람.
   function giveHint() {
     if (!R || R.endMsg) return;
+    R.ticks++;
+    const at = R.ticks * HINT_SEC * 1000;
+    const bar = R.hints.length ? R.hints[R.hints.length - 1].rank : Infinity;  // 직전 힌트 순위
     let best = null;
     for (const p of players.values()) {
       for (const [w, g] of p.r.guesses) {
-        if (g.correct || g.family || R.revealed.has(w)) continue;
+        if (g.correct || g.family || g.rank >= bar) continue;
         if (!best || g.rank < best.g.rank || (g.rank === best.g.rank && g.at < best.g.at)) best = { p, w, g };
       }
     }
-    const h = { k: R.hints.length + 1, at: R.hints.length * HINT_SEC * 1000 + HINT_SEC * 1000 };
-    if (best) {
-      R.revealed.add(best.w);
-      best.p.r.hint += HINT_PTS;
-      Object.assign(h, { w: best.w, score: best.g.score, rank: best.g.rank, by: best.p.name });
+    if (!best) {
+      broadcast({ t: "nohint", no: R.no, at });
+      render();
+      return;
     }
+    best.p.r.hint += HINT_PTS;
+    const h = { k: R.hints.length + 1, at, w: best.w, score: best.g.score, rank: best.g.rank, by: best.p.name };
     R.hints.push(h);
     broadcast({ t: "hint", no: R.no, h });
     render();
@@ -202,7 +207,7 @@ window.Host = (() => {
     game.no++;
     game.phase = "playing";
     players.forEach((p) => { p.r = newRound(); });
-    R = { no: game.no, n, z, start: Date.now(), limit: game.limit, hints: [], revealed: new Set(), solver: null, endMsg: null };
+    R = { no: game.no, n, z, start: Date.now(), limit: game.limit, hints: [], ticks: 0, solver: null, endMsg: null };
     broadcast({ t: "round", round: roundInfo() });
     clearInterval(tick);
     tick = setInterval(onTick, 250);
@@ -213,7 +218,7 @@ window.Host = (() => {
     if (!R || R.endMsg) return;
     const t = elapsed();
     if (R.limit && t >= R.limit * 1000) { endRound("time"); return; }
-    while (t >= (R.hints.length + 1) * HINT_SEC * 1000) giveHint();
+    while (t >= (R.ticks + 1) * HINT_SEC * 1000) giveHint();
     renderClock();
   }
 
