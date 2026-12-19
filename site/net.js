@@ -7,7 +7,8 @@
 window.HWNet = (() => {
   "use strict";
   const RTC_CONFIG = { iceServers: [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }] };
-  const ICE_WAIT_MS = 4000;      // 후보 수집이 끝나지 않아도 이 시간이 지나면 모은 것까지만 보낸다
+  const ICE_WAIT_MS = 3000;      // 후보 수집이 끝나지 않아도 이 시간이 지나면 모은 것까지만 보낸다
+  const SRFLX_GRACE_MS = 400;    // 공인 주소(srflx) 후보를 얻으면 잠깐만 더 기다리고 보낸다
   const ANSWER_WAIT_MS = 30000;  // 참가자가 방장 응답을 기다리는 시간
   const OPEN_WAIT_MS = 20000;    // 응답을 받은 뒤 채널이 열리기까지 기다리는 시간
   const ROOMS = "hwmRooms";       // Firestore 컬렉션
@@ -25,13 +26,26 @@ window.HWNet = (() => {
   const timeout = (ms, text) => new Promise((_, rej) => setTimeout(() => rej(new Error(text)), ms));
 
   // ------------------------------------------------------------ SDP
-  // 후보를 모두 모은 뒤의 SDP 를 한 번에 보낸다 (trickle 없음 → 신호 교환이 Offer 1개·Answer 1개로 끝남)
+  // 후보를 모은 뒤의 SDP 를 한 번에 보낸다 (trickle 없음 → 신호 교환이 Offer 1개·Answer 1개로 끝남).
+  // 수집이 끝나거나, 공인 주소(srflx)를 얻고 조금 지나거나, ICE_WAIT_MS 가 지나면 그때까지 모은 것으로 보낸다.
   function waitIce(pc) {
     if (pc.iceGatheringState === "complete") return Promise.resolve();
     return new Promise((resolve) => {
-      const done = () => { pc.removeEventListener("icegatheringstatechange", check); resolve(); };
+      let finished = false;
+      const done = () => {
+        if (finished) return;
+        finished = true;
+        pc.removeEventListener("icegatheringstatechange", check);
+        pc.removeEventListener("icecandidate", onCand);
+        resolve();
+      };
       const check = () => { if (pc.iceGatheringState === "complete") done(); };
+      const onCand = (e) => {
+        if (!e.candidate) { done(); return; }
+        if (/ typ srflx /.test(e.candidate.candidate)) setTimeout(done, SRFLX_GRACE_MS);
+      };
       pc.addEventListener("icegatheringstatechange", check);
+      pc.addEventListener("icecandidate", onCand);
       setTimeout(done, ICE_WAIT_MS);
     });
   }

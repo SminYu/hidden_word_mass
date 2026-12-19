@@ -93,26 +93,42 @@ python -m http.server 8000 --directory site
 
 ## Firebase (방 코드·QR 연결)
 
-방 코드는 Cloud Firestore 문서 ID입니다. `site/firebase-config.js`에는 CoastGuesser-Duel과 같은 Firebase 프로젝트(`coastguesser-duel`)가 들어 있고,
-컬렉션은 따로 `hwmRooms`를 씁니다. **이 컬렉션을 허용하는 규칙을 Firestore에 추가해야 방 코드 연결이 됩니다.**
-(규칙이 없으면 관리자 화면에 ‘방을 만들지 못했습니다’가 나오고, 연결 코드를 직접 주고받는 수동 연결만 쓸 수 있습니다.)
+방 코드는 Cloud Firestore 문서 ID입니다. `site/firebase-config.js`에 Firebase 프로젝트 `hidden-word-mass`의 웹 앱 설정이 들어 있고,
+컬렉션 `hwmRooms`에 연결 정보(Offer/Answer)를 잠깐 저장합니다. 게임 중 주고받는 메시지는 Firestore를 거치지 않습니다.
+(Firestore를 쓸 수 없으면 관리자 화면에 ‘방을 만들지 못했습니다’가 나오고, 연결 코드를 직접 주고받는 수동 연결만 쓸 수 있습니다.)
 
-Firebase 콘솔 → Firestore Database → 규칙에서 기존 `rooms` 규칙 옆에 추가합니다.
+**데이터베이스**: ID `(default)`, Native 모드. **보안 규칙** (Firestore Database → 규칙):
 
 ```text
-match /hwmRooms/{roomId} {
-  allow get, create, update: if roomId.matches('^[0-9]{6}$');
-  allow list, delete: if false;
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
 
-  match /peers/{peerId} {
-    allow read, create, update: if roomId.matches('^[0-9]{6}$')
-      && peerId.matches('^[a-z0-9]{12}$');
-    allow delete: if false;
+    // 방: hwmRooms/{6자리 방 코드}
+    match /hwmRooms/{roomId} {
+      allow get: if roomId.matches('^[0-9]{6}$');
+      allow create: if roomId.matches('^[0-9]{6}$')
+        && request.resource.data.game == 'hidden_word_mass';
+      allow update: if roomId.matches('^[0-9]{6}$')
+        && request.resource.data.game == resource.data.game;
+      allow list, delete: if false;
+
+      // 참가자 연결 정보: hwmRooms/{방 코드}/peers/{참가자 id}
+      match /peers/{peerId} {
+        allow get, list: if roomId.matches('^[0-9]{6}$');
+        allow create: if peerId.matches('^[a-z0-9]{12}$')
+          && exists(/databases/$(database)/documents/hwmRooms/$(roomId));
+        allow update: if peerId.matches('^[a-z0-9]{12}$');
+        allow delete: if false;
+      }
+    }
   }
 }
 ```
 
-- 방 문서에는 `expiresAt`(만든 뒤 6시간)이 들어 있습니다. Firestore **TTL 정책**을 `hwmRooms`의 `expiresAt`에 걸어 두면 지난 방이 자동으로 지워집니다.
+- 방 목록 전체 조회는 막혀 있어 방 코드를 아는 사람만 들어올 수 있습니다. 관리자는 참가 요청을 받으려고 `peers` 목록을 읽습니다.
+- 방 문서에는 `expiresAt`(만든 뒤 6시간)이 들어 있습니다. Firestore → TTL에서 컬렉션 그룹 `hwmRooms`, 필드 `expiresAt` 정책을 만들면 지난 방이 자동으로 지워집니다.
+- 연결이 맺어지면 `peers` 문서의 SDP(주소 정보)는 지우고 닉네임만 남깁니다.
 - 다른 Firebase 프로젝트를 쓰려면 `site/firebase-config.js`의 값을 그 프로젝트의 웹 앱 설정으로 바꾸고 위 규칙을 넣으세요.
 
 ## 한계
