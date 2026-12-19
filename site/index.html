@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>히든 워드 대전 - 여럿이 함께 하는 단어 의미 추측 게임</title>
+<meta name="description" content="여러 명이 같은 비밀 단어를 문맥적·의미적 유사도로 추측하는 실시간 대전">
+<link rel="stylesheet" href="style.css">
+<script>
+  (function () {
+    var t = localStorage.getItem("hw:theme");
+    if (t === "dark" || (!t && matchMedia("(prefers-color-scheme: dark)").matches))
+      document.documentElement.dataset.theme = "dark";
+  })();
+</script>
+</head>
+<body>
+<main class="wrap">
+  <header class="top">
+    <h1><span class="logo">히든 워드</span><span class="sub">대전</span></h1>
+    <nav class="icons">
+      <button class="icon" data-open="help" aria-label="게임 방법" title="게임 방법">?</button>
+      <button class="icon" id="theme-btn" aria-label="다크 모드" title="다크 모드">◐</button>
+    </nav>
+  </header>
+
+  <!-- ============================================================ 참가 -->
+  <section id="join" class="panel">
+    <h2 id="join-title">게임 참가</h2>
+    <label class="field"><span>닉네임</span>
+      <input id="join-name" maxlength="12" autocomplete="nickname" placeholder="최대 12자"></label>
+    <label class="field"><span>방 코드</span>
+      <input id="join-code" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="6자리 숫자"></label>
+    <button id="join-btn" class="primary wide-btn">참가하기</button>
+    <p id="join-msg" class="message" role="status" aria-live="polite"></p>
+    <details class="manual" id="join-manual">
+      <summary>방 코드 없이 수동으로 연결</summary>
+      <p class="hint">닉네임을 입력한 뒤 연결 코드를 만들어 방장에게 보내고, 방장이 돌려준 응답 코드를 붙여넣으세요.</p>
+      <button id="manual-offer-btn">내 연결 코드 만들기</button>
+      <textarea id="manual-offer" readonly placeholder="내 연결 코드"></textarea>
+      <textarea id="manual-answer" placeholder="방장의 응답 코드 붙여넣기"></textarea>
+      <button id="manual-connect-btn">연결</button>
+    </details>
+    <p class="host-link">게임을 진행하려면 <button id="host-btn" class="link">방 만들기 (관리자)</button></p>
+  </section>
+
+  <!-- ============================================================ 관리자 -->
+  <section id="admin" hidden>
+    <div class="roombar">
+      <div><span class="cap">방 코드</span><strong id="room-code" class="room-code">------</strong></div>
+      <div class="roombar-btns">
+        <button id="show-qr">QR 크게</button>
+        <button id="copy-code">코드 복사</button>
+        <button id="copy-link">초대 링크 복사</button>
+      </div>
+      <div><span class="cap">참가자</span><strong id="player-count">0</strong></div>
+    </div>
+    <p id="admin-signal" class="hint"></p>
+
+    <!-- 대기실 -->
+    <section id="a-lobby" class="panel">
+      <div class="join-guide" id="join-guide">
+        <div class="qr-box" id="lobby-qr"></div>
+        <div class="join-steps">
+          <h2>참가 방법</h2>
+          <p><b>① QR 코드</b> — 스마트폰 카메라로 찍으면 바로 참가 화면이 열립니다. 닉네임만 입력하세요.</p>
+          <p><b>② 방 코드</b> — <span class="site-url" id="site-url"></span>에 접속해 방 코드 <b class="code-inline" id="code-inline">------</b>를 입력하세요.</p>
+        </div>
+      </div>
+      <h2>대기실</h2>
+      <div class="settings">
+        <label class="field inline"><span>라운드 수</span>
+          <input id="set-rounds" type="number" min="1" max="30" value="5"></label>
+        <label class="field inline"><span>라운드 제한 시간</span>
+          <select id="set-limit">
+            <option value="0">없음</option>
+            <option value="180">3분</option>
+            <option value="300" selected>5분</option>
+            <option value="600">10분</option>
+            <option value="900">15분</option>
+          </select></label>
+        <button id="start-btn" class="primary" disabled>게임 시작</button>
+      </div>
+      <p id="lobby-msg" class="hint"></p>
+      <ul id="a-players" class="player-chips"></ul>
+      <p id="a-players-empty" class="empty">참가자를 기다리는 중입니다. 방 코드나 초대 링크를 알려 주세요.</p>
+      <details class="manual" id="host-manual">
+        <summary>수동 연결로 참가자 받기</summary>
+        <p class="hint">참가자가 보낸 연결 코드를 붙여넣고 응답 코드를 만들어 돌려주세요. 한 번에 한 명씩 진행합니다.</p>
+        <textarea id="host-manual-offer" placeholder="참가자의 연결 코드 붙여넣기"></textarea>
+        <button id="host-manual-btn">응답 코드 만들기</button>
+        <textarea id="host-manual-answer" readonly placeholder="이 응답 코드를 참가자에게 전달"></textarea>
+      </details>
+    </section>
+
+    <!-- 라운드 진행 -->
+    <section id="a-round" hidden>
+      <div class="statusbar">
+        <div><span class="cap">라운드</span><strong id="a-round-no">-</strong></div>
+        <div><span class="cap" id="a-timer-cap">경과</span><strong id="a-timer">0:00</strong></div>
+        <div><span class="cap">다음 힌트</span><strong id="a-next-hint">-</strong></div>
+      </div>
+      <p class="intro-line">정답과 가장 가까운 단어 유사도 <b id="a-s1">-</b> · 10번째 <b id="a-s10">-</b> · 1,000번째 <b id="a-s1000">-</b></p>
+      <div class="admin-actions">
+        <button id="reveal-btn">정답 보기</button>
+        <span id="a-answer" class="secret" hidden></span>
+        <button id="end-round-btn" class="danger">라운드 종료</button>
+      </div>
+      <div class="cols">
+        <section class="col">
+          <h3>실시간 순위</h3>
+          <table class="ranking" aria-label="실시간 순위">
+            <thead><tr><th class="c-no">#</th><th>닉네임</th><th class="c-rank">가장 가까운 단어 순위</th><th class="c-cnt">추측</th></tr></thead>
+            <tbody id="a-live"></tbody>
+          </table>
+        </section>
+        <section class="col">
+          <h3>힌트</h3>
+          <ol id="a-hints" class="hints"></ol>
+          <p class="empty hints-empty" id="a-hints-empty">30초마다 가장 가까운 추측이 공개됩니다.</p>
+        </section>
+      </div>
+    </section>
+
+    <!-- 라운드 결과 -->
+    <section id="a-result" hidden>
+      <div id="a-result-card"></div>
+      <div class="next-row">
+        <button id="next-btn" class="primary">다음 라운드</button>
+        <button id="new-game-btn" class="primary" hidden>새 게임</button>
+      </div>
+    </section>
+  </section>
+
+  <!-- ============================================================ 참가자 -->
+  <section id="player" hidden>
+    <div class="roombar">
+      <div><span class="cap">닉네임</span><strong id="p-name">-</strong></div>
+      <div><span class="cap">라운드</span><strong id="p-round-no">-</strong></div>
+      <div><span class="cap" id="p-timer-cap">경과</span><strong id="p-timer">-</strong></div>
+      <div><span class="cap">다음 힌트</span><strong id="p-next-hint">-</strong></div>
+    </div>
+    <p id="p-conn" class="conn-warn" hidden>방장과 연결이 끊어졌습니다. <button id="reconnect-btn">다시 연결</button></p>
+
+    <section id="p-wait" class="panel">
+      <h2 id="p-wait-title">게임 시작을 기다리는 중</h2>
+      <p class="hint">방장이 게임을 시작하면 첫 라운드가 열립니다.</p>
+      <ul id="p-players" class="player-chips"></ul>
+    </section>
+
+    <section id="p-round" hidden>
+      <p class="intro-line">정답과 가장 가까운 단어 유사도 <b id="p-s1">-</b> · 10번째 <b id="p-s10">-</b> · 1,000번째 <b id="p-s1000">-</b></p>
+      <div class="guess-row">
+        <input id="guess" type="text" placeholder="추측할 단어를 입력하세요" autocomplete="off"
+               autocapitalize="off" spellcheck="false" enterkeyhint="send" maxlength="20" aria-label="추측할 단어">
+        <button id="submit" class="primary">추측하기</button>
+      </div>
+      <p id="message" class="message" role="status" aria-live="polite"></p>
+
+      <div id="p-result-card"></div>
+
+      <section class="hint-box">
+        <h3>힌트 <span class="cap">30초마다 전체에서 가장 가까운 추측 공개</span></h3>
+        <ol id="p-hints" class="hints"></ol>
+        <p class="empty hints-empty" id="p-hints-empty">아직 공개된 힌트가 없습니다.</p>
+      </section>
+
+      <section class="board">
+        <table id="guesses" aria-label="추측한 단어">
+          <thead>
+            <tr><th class="c-no">#</th><th><span class="wide">추측한 </span>단어</th><th class="c-score">유사도</th><th class="c-rank">유사도 순위</th></tr>
+          </thead>
+          <tbody id="latest"></tbody>
+          <tbody id="list"></tbody>
+        </table>
+        <p id="empty" class="empty">아직 추측한 단어가 없습니다. 아무 단어나 넣어 보세요.</p>
+      </section>
+    </section>
+  </section>
+</main>
+
+<dialog id="dlg-help" class="dlg">
+  <h2>게임 방법</h2>
+  <ul>
+    <li>모든 참가자가 같은 비밀 단어를 맞힙니다. 단어를 입력하면 정답과의 <b>문맥적·의미적 유사도</b>와, 정답과 가까운 1,000개 안이면 <b>순위</b>가 나옵니다. 내 추측은 나만 봅니다.</li>
+    <li>라운드가 시작되고 <b>30초마다</b>, 지금까지 모든 참가자의 추측 중 정답에 가장 가까운 단어가 <b>힌트</b>로 모두에게 공개됩니다. 그 단어를 추측한 사람은 <b>+2점</b>을 받습니다. 이미 공개된 단어는 다시 힌트가 되지 않습니다.</li>
+    <li>정답을 <b>가장 먼저</b> 맞힌 사람은 <b>+10점</b>을 받고, 그 즉시 라운드가 끝나 정답이 공개됩니다.</li>
+    <li>정답의 파생어(예: 정답 ‘가공’ ↔ ‘가공하다’)는 🔥로 표시되고, 정답을 바로 알려 주므로 힌트로 공개되지 않습니다.</li>
+    <li>라운드가 끝날 때마다 점수 순위가 나오고, 정해진 라운드를 모두 마치면 최종 순위가 나옵니다.</li>
+  </ul>
+  <form method="dialog"><button class="primary">닫기</button></form>
+</dialog>
+
+<dialog id="dlg-qr" class="dlg dlg-qr">
+  <div class="qr-big" id="big-qr"></div>
+  <p class="qr-code-line">방 코드 <b id="big-code">------</b></p>
+  <p class="hint" id="big-url"></p>
+  <form method="dialog"><button class="primary">닫기</button></form>
+</dialog>
+
+<dialog id="dlg-top" class="dlg dlg-wide">
+  <h2 id="top-title">가까운 단어</h2>
+  <ol class="top-list" id="top-list"></ol>
+  <form method="dialog"><button class="primary">닫기</button></form>
+</dialog>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script src="firebase-config.js"></script>
+<script src="vendor/qrcode.js"></script>
+<script src="engine.js"></script>
+<script src="net.js"></script>
+<script src="ui.js"></script>
+<script src="host.js"></script>
+<script src="player.js"></script>
+<script src="main.js"></script>
+</body>
+</html>
