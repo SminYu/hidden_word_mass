@@ -8,9 +8,13 @@ window.Host = (() => {
   const HINT_SEC = Math.max(5, Number(q.get("hintsec")) || 30);  // 힌트 주기 (?hintsec= 는 시험용)
   const HINT_PTS = 2, SOLVE_PTS = 10;
   const NAME_MAX = 12;
+  // 출제할 문제 세트 (data/<세트>/, config.json). hidden_word 의 예비 무한 모드 세트 inf3:
+  // 매일 문제·무한 모드(inf)·inf2 와 정답·어근 묶음이 겹치지 않는다. 바꾸려면 이 이름만 고치면 된다.
+  const PUZZLE_SET = "inf3";
   const PROTO = 1;
 
   let base = null;       // 표제어·설정 (engine.js)
+  let pset = null;       // 문제 세트 { name, dir, key, count }
   let signal = null;     // 신호 교환 (net.js)
   let code = "";
   const players = new Map();  // pid → 참가자
@@ -181,11 +185,11 @@ window.Host = (() => {
 
   // ------------------------------------------------------------ 라운드
   function usedList() {
-    try { return JSON.parse(localStorage.getItem("hwm:used")) || []; } catch (_) { return []; }
+    try { return JSON.parse(localStorage.getItem(`hwm:used:${pset.name}`)) || []; } catch (_) { return []; }
   }
-  // 무한 모드 문제 중 이 브라우저에서 아직 안 낸 것을 무작위로
+  // 문제 세트(PUZZLE_SET) 중 이 브라우저에서 아직 안 낸 것을 무작위로
   function pickPuzzle() {
-    const count = base.cfg.inf.count;
+    const count = pset.count;
     let used = usedList().filter((n) => n >= 1 && n <= count);
     if (used.length >= count) used = [];
     const set = new Set(used);
@@ -193,7 +197,7 @@ window.Host = (() => {
     for (let n = 1; n <= count; n++) if (!set.has(n)) open.push(n);
     const n = open[Math.floor(Math.random() * open.length)];
     used.push(n);
-    localStorage.setItem("hwm:used", JSON.stringify(used));
+    localStorage.setItem(`hwm:used:${pset.name}`, JSON.stringify(used));
     return n;
   }
 
@@ -201,7 +205,7 @@ window.Host = (() => {
     const n = pickPuzzle();
     $("#next-btn").disabled = true;
     let z;
-    try { z = await HW.loadPuzzle(base, n, true); }
+    try { z = await HW.loadPuzzle(base, n, pset); }
     catch (e) { toast(e.message); $("#next-btn").disabled = false; return; }
     finally { $("#next-btn").disabled = false; }
     game.no++;
@@ -380,7 +384,9 @@ window.Host = (() => {
     window.addEventListener("pagehide", () => { broadcast({ t: "bye" }); signal?.closeRoom(); });
     render();
 
-    HW.loadBase().then((b) => { base = b; render(); }).catch((e) => { $("#lobby-msg").textContent = e.message; });
+    HW.loadBase()
+      .then((b) => { pset = HW.puzzleSet(b.cfg, PUZZLE_SET); base = b; render(); })
+      .catch((e) => { $("#lobby-msg").textContent = e.message; });
 
     signal = HWNet.signal();
     if (!signal) {

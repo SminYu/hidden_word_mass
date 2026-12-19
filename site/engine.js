@@ -1,11 +1,23 @@
 // 히든 워드 퍼즐 엔진 — 방장 브라우저가 문제를 풀어 점수를 계산한다 (hidden_word 의 app.js 에서 분리).
-// 데이터: data/words.json, data/config.json, data/inf/NNNN.bin (build_puzzles.py 가 생성)
+// 데이터: data/words.json, data/config.json, data/<세트>/NNNN.bin (build_puzzles.py 가 생성)
 // 참가자 화면은 데이터를 받지 않고 표시 함수(proxCell 등)만 쓴다.
 window.HW = (() => {
   "use strict";
   const TOP = 1000;
   const ANSWER = 10000, FAMILY = -32768;
   const INF_KEY = 1000000;  // build_puzzles.py 의 INF_KEY (무한 모드 키스트림 번호 = n + INF_KEY)
+
+  // 문제 세트 → { name, dir, key(키스트림 번호 = 문제 번호 + key), count }
+  //   "p"   : 매일 문제 (key 0, cfg.count)
+  //   "inf" : 무한 모드 (key 1,000,000, cfg.inf)
+  //   그 밖 : 예비 세트 inf2·inf3 … (cfg.spare 의 key·count)
+  function puzzleSet(cfg, name) {
+    if (name === "p") return { name, dir: "p", key: 0, count: cfg.count };
+    if (name === "inf") return { name, dir: "inf", key: INF_KEY, count: cfg.inf.count };
+    const s = (cfg.spare || []).find((x) => x.name === name);
+    if (!s) throw new Error(`문제 세트 ‘${name}’이(가) config.json 에 없습니다.`);
+    return { name, dir: name, key: s.key, count: s.count };
+  }
 
   async function getJSON(path) {
     const r = await fetch(path, { cache: "no-cache" });
@@ -40,12 +52,11 @@ window.HW = (() => {
     return b;
   }
 
-  // 퍼즐 하나를 불러온다. inf=true 면 무한 모드 문제(data/inf/).
-  async function loadPuzzle(base, n, inf = false) {
-    const dir = inf ? "inf" : "p";
-    const r = await fetch(`data/${dir}/${String(n).padStart(4, "0")}.bin`, { cache: "no-cache" });
+  // 퍼즐 하나를 불러온다. set = puzzleSet() 의 결과
+  async function loadPuzzle(base, n, set) {
+    const r = await fetch(`data/${set.dir}/${String(n).padStart(4, "0")}.bin`, { cache: "no-cache" });
     if (!r.ok) throw new Error("없는 문제입니다.");
-    const b = unmask(await r.arrayBuffer(), inf ? n + INF_KEY : n);
+    const b = unmask(await r.arrayBuffer(), n + set.key);
     if (String.fromCharCode(...b.subarray(0, 4)) !== "GKP1") throw new Error("퍼즐 파일이 올바르지 않습니다.");
     const len = new DataView(b.buffer).getUint32(4, true);
     const meta = JSON.parse(new TextDecoder().decode(b.subarray(8, 8 + len)));
@@ -56,7 +67,7 @@ window.HW = (() => {
     const rank = new Int32Array(scores.length);
     ranked.forEach((i, k) => { rank[i] = k + 1; });
     return {
-      n, inf, base, meta, scores, rank, order: ranked, fam: new Map(meta.fam),
+      n, set: set.name, base, meta, scores, rank, order: ranked, fam: new Map(meta.fam),
       s1: scores[ranked[0]] / 100, s10: scores[ranked[9]] / 100, s1000: scores[ranked[999]] / 100,
     };
   }
@@ -139,7 +150,7 @@ window.HW = (() => {
   }
 
   return {
-    TOP, getJSON, loadBase, todayN, dateOf, loadPuzzle, entry, evalGuess, hintWord, answerInfo,
+    TOP, getJSON, loadBase, puzzleSet, todayN, dateOf, loadPuzzle, entry, evalGuess, hintWord, answerInfo,
     norm, fmt, closeness, heat, proxCell,
   };
 })();

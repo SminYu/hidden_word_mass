@@ -9,5 +9,19 @@
  "inf": {
   "count": 1000,
   "version": 314189437
- }
+ },
+ "spare": [
+  {
+   "name": "inf2",
+   "count": 1000,
+   "version": 314205275,
+   "key": 2000000
+  },
+  {
+   "name": "inf3",
+   "count": 1000,
+   "version": 314213194,
+   "key": 3000000
+  }
+ ]
 }

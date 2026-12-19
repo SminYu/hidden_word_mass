@@ -10,7 +10,8 @@
 
 - 관리자가 방을 만들고 **라운드 수**(이번 게임에서 맞힐 단어 개수)와 라운드 제한 시간을 정해 시작합니다.
 - 참가자는 닉네임을 입력하고 **QR 코드** 또는 **6자리 방 코드**로 들어옵니다.
-- 라운드마다 무한 모드 문제 1,000개 중 하나가 무작위로 나옵니다 (같은 관리자 브라우저에서는 1,000개를 다 낼 때까지 겹치지 않음).
+- 라운드마다 hidden_word의 **예비 무한 모드 세트 `inf3`**(1,000문제) 중 하나가 무작위로 나옵니다 (같은 관리자 브라우저에서는 1,000개를 다 낼 때까지 겹치지 않음).
+  `inf3`의 정답은 hidden_word의 매일 문제·무한 모드(`inf`)·`inf2`와 정답·어근 묶음이 겹치지 않으므로, 혼자 하기에서 본 단어가 대전에 나오지 않습니다.
 - 참가자는 기존 히든 워드처럼 자기가 넣은 단어의 유사도·순위만 봅니다. 다른 사람의 추측은 보이지 않습니다.
 - **힌트 (+2점)**: 라운드 시작 후 30초마다, 지금까지 모든 참가자의 추측 중 정답에 가장 가까운 단어가 모두에게 공개되고, 그 단어를 넣은 사람이 +2점을 받습니다.
   - **직전 힌트보다 더 가까운 추측이 없으면** 그 회차는 힌트·점수 없이 넘어갑니다. 그래서 힌트는 늘 점점 정답에 가까워집니다.
@@ -37,7 +38,7 @@
 
 ```
 관리자 브라우저 (심판)                         참가자 브라우저 ×N (최대 30)
-  - words.json · inf/NNNN.bin 로드 ──채점──┐      - 퍼즐 파일을 받지 않음 (정답을 알 수 없음)
+  - words.json · inf3/NNNN.bin 로드 ─채점──┐      - 퍼즐 파일을 받지 않음 (정답을 알 수 없음)
   - 힌트 타이머·점수 집계                   ├─ WebRTC DataChannel (JSON 메시지)
   - 라운드 진행                            ┘      - 단어를 보내고 결과·힌트·점수를 받아 표시
           ▲                                              ▲
@@ -60,7 +61,7 @@
 | `site/ui.js` | 공용 표시 (힌트·점수표·결과 카드·QR) |
 | `site/firebase-config.js` | Firebase 웹 앱 설정 |
 | `site/vendor/qrcode.js` | QR 코드 생성 (qrcode-generator, MIT) |
-| `site/data/` | 퍼즐 데이터 (hidden_word에서 복사) |
+| `site/data/` | 퍼즐 데이터 (hidden_word에서 복사: 예비 세트 `inf3/`, `p/`, `words.json`, `config.json`) |
 | `*.py`, `analysis/`, `vocab*.{xlsx,tsv}` | 유사도·퍼즐 생성 파이프라인 (hidden_word에서 복사) |
 
 ### 메시지 (DataChannel, JSON)
@@ -192,8 +193,12 @@ python build_puzzles.py --count 365 --start 2026-12-10
 - `build_puzzles.py`는 같은 `--seed`면 순서가 같으므로, `--count`만 늘리면 기존 문제는 그대로 두고 뒤에 이어 붙입니다.
 - 평가용 임베딩까지 만들려면 `python make_embeddings.py --variants word def defonly defall` 후 `python postprocess.py`.
 
-- 대전은 `site/data/inf/`(무한 모드 1,000문제)만 씁니다. `build_puzzles.py`는 매일 문제(`site/data/p/`)도 함께 만들며,
-  무한 모드 정답이 매일 문제와 겹치지 않게 고르고 `--keep-answers`가 기존 정답을 읽는 데 쓰므로 `p/`도 함께 두었습니다.
+- 대전은 예비 세트 `site/data/inf3/`(1,000문제, 키스트림 번호 = 문제 번호 + 3,000,000)만 씁니다.
+  출제 세트는 `site/host.js`의 `PUZZLE_SET`(기본 `"inf3"`)으로 정하며, `config.json`의 `inf` 또는 `spare`(`inf2`, `inf3` …)에 있는 이름이면 됩니다.
+- 예비 세트는 `python build_puzzles.py --keep-answers --spare-sets 2`로 만듭니다 (`inf2/`, `inf3/`). 각 세트는 매일 문제·무한 모드·다른 예비 세트와
+  정답·어근 묶음이 겹치지 않으며, 이후 `--keep-answers` 재생성 때는 `config.json`의 `spare`를 보고 정답을 유지합니다.
+- `--keep-answers`는 `site/data/`의 기존 세트(`p/`, `inf/`, `inf2/`, `inf3/`)에서 정답을 읽습니다. 이 저장소에는 배포에 필요한 `inf3/`와
+  `p/`만 있으므로, 정답을 유지한 채 다시 만들려면 hidden_word의 `site/data/inf/`, `inf2/`를 먼저 복사해 오세요.
 - 퍼즐 파일 형식(`GKP1` 헤더, XOR 키스트림, `INF_KEY`)을 바꾸면 `site/engine.js`도 같이 고쳐야 합니다.
 
 ## 분석·평가 스크립트 (`analysis/`)

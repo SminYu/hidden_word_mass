@@ -208,6 +208,9 @@ def main():
                     help="이미 공개된 앞쪽 매일 문제 K개의 정답은 유지하고 나머지만 새로 뽑는다 (version 유지)")
     ap.add_argument("--inf-count", type=int, default=1000,
                     help="무한 모드 문제 수 (매일 문제와 겹치지 않는 별도 정답, data/inf/)")
+    ap.add_argument("--spare-sets", type=int, default=None,
+                    help="예비 무한 모드 세트 수 (data/inf2/, inf3/ …, 각 --inf-count 개). 매일·무한·다른 예비 세트의 "
+                         "정답·어근 묶음과 겹치지 않는다. 기본: config.json 에 있는 수 (없으면 0)")
     ap.add_argument("--keep-answers", action="store_true",
                     help="이미 만든 퍼즐(site/data)의 정답·시작일·version 을 그대로 두고 점수만 다시 계산 "
                          "(단어를 추가했을 때). --count 가 더 크면 뒤에 새 정답을 이어 붙인다")
@@ -344,6 +347,34 @@ def main():
         inf_rnd.shuffle(inf_pools[k])
     inf_chosen = pick(make_slots(inf_rnd, a.inf_count), inf_pools, used, inf_chosen)
     print("무한 모드 품사·등급 분포:", *dist(inf_chosen), file=sys.stderr)
+    for rid in inf_chosen:
+        used |= {rows[rid]["word"]} | fam.get(rows[rid]["word"], set())
+
+    # 예비 세트(inf2, inf3 …): 앱에서는 아직 쓰지 않는 예비 무한 모드 문제. 세트 k 의 키스트림 번호 = 문제 번호 + k·INF_KEY
+    old_spare = []
+    if a.keep_answers and (out / "config.json").exists():
+        old_spare = json.loads((out / "config.json").read_text(encoding="utf-8")).get("spare", [])
+    n_spare = len(old_spare) if a.spare_sets is None else a.spare_sets
+    spares = []
+    for k in range(2, 2 + n_spare):
+        name = f"inf{k}"
+        old = next((x for x in old_spare if x["name"] == name), None)
+        seed = old["version"] if old else (inf_seed + 7919 * k) % 2**31
+        ids = []
+        if old and (out / name).exists():
+            ids = read_answers(out, rows, name, k * INF_KEY, old["count"])[0][: a.inf_count]
+            for rid in ids:
+                used |= {rows[rid]["word"]} | fam.get(rows[rid]["word"], set())
+            print(f"기존 {name} 정답 {len(ids)}개 유지", file=sys.stderr)
+        rnd_k = random.Random(seed)
+        pools_k = {key: v[:] for key, v in pools.items()}
+        for key in pools_k:
+            rnd_k.shuffle(pools_k[key])
+        ids = pick(make_slots(rnd_k, a.inf_count), pools_k, used, ids)
+        for rid in ids:
+            used |= {rows[rid]["word"]} | fam.get(rows[rid]["word"], set())
+        print(f"{name} 품사·등급 분포:", *dist(ids), file=sys.stderr)
+        spares.append((name, k * INF_KEY, seed, ids))
 
     (out / "words.json").write_text(json.dumps(surfaces, ensure_ascii=False, separators=(",", ":")),
                                     encoding="utf-8")
@@ -352,7 +383,9 @@ def main():
         config=f"word{a.alpha:g}+{a.defs}/center" + (f" answer={a.answer_weights}" if wE else "")
                + (f" cooc={a.cooc_weight:g}/{a.cooc_norm:g}" if a.cooc_weight > 0 else ""),
         mix=a.mix, version=a.seed,
-        inf=dict(count=len(inf_chosen), version=inf_seed)), ensure_ascii=False, indent=1), encoding="utf-8")
+        inf=dict(count=len(inf_chosen), version=inf_seed),
+        **(dict(spare=[dict(name=n, count=len(ids), version=sd, key=ko) for n, ko, sd, ids in spares]) if spares else {})),
+        ensure_ascii=False, indent=1), encoding="utf-8")
 
     cooc = cooc_space(surfaces, fam, a.cooc_norm) if a.cooc_weight > 0 else None
 
@@ -370,7 +403,7 @@ def main():
                 if a.cooc_weight > 0:      # 함께 쓰이는 말은 의미 점수와 100 사이의 남은 거리 일부를 채운다
                     C[j] += a.cooc_weight * cooc(r["word"]) * (1 - C[j])
                 t = s_idx[r["word"]]
-                fam_idx = [s_idx[f] for f in fam.get(r["word"], ())]
+                fam_idx = [s_idx[f] for f in sorted(fam.get(r["word"], ()))]   # 순서 고정 (set 순서는 실행마다 다름)
                 score = np.round(C[j] * 10000).astype(np.int16)
                 meta = dict(n=n, word=r["word"], origin=r["origin"], pos=r["pos"], wtype=r["wtype"],
                             grade=r["grade"], meaning=r["meaning"],
@@ -384,6 +417,8 @@ def main():
 
     write_set("p", chosen, 0)
     write_set("inf", inf_chosen, INF_KEY)
+    for name, ko, _, ids in spares:
+        write_set(name, ids, ko)
 
 if __name__ == "__main__":
     main()
