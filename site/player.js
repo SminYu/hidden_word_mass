@@ -18,11 +18,12 @@ window.Player = (() => {
   let top = null;
   let roster = [];
   const pending = new Set();
-  let timer = null;
 
   const sessKey = () => `hwm:s:${code || "manual"}`;
   const session = () => { try { return JSON.parse(sessionStorage.getItem(sessKey())) || {}; } catch (_) { return {}; } };
-  const now = () => performance.now();
+  // 시스템 시각 기준 (performance.now 는 일부 휴대폰에서 화면이 꺼진 동안 멈춰 시계가 밀린다).
+  // 기기 시계가 틀려도 상관없도록 관리자가 보낸 '경과 시간'과의 차이(t0)만 쓴다.
+  const now = () => Date.now();
   const elapsed = () => (round ? round.frozen ?? now() - round.t0 : 0);  // 라운드가 끝나면 멈춤
 
   function msg(text, ok = false) {
@@ -119,7 +120,6 @@ window.Player = (() => {
     ended = true;
     conn?.close();
     conn = null;
-    clearInterval(timer);
     $("#player").hidden = true;
     $("#join").hidden = false;
     joinMsg(text);
@@ -180,13 +180,16 @@ window.Player = (() => {
         break;
       case "hint":
         if (!round || m.no !== round.no) break;
+        resync(m.h.at);
         hints.push(m.h);
         latest = mine.find((g) => g.w === m.h.w) || hintRow(m.h);
         renderBoard();
         toast(`💡 힌트: ‘${m.h.w}’ (${m.h.by} +2점)`);
         break;
       case "nohint":
-        if (round && m.no === round.no) toast("더 가까운 추측이 없어 이번 힌트는 건너뜁니다");
+        if (!round || m.no !== round.no) break;
+        resync(m.at);
+        toast("더 가까운 추측이 없어 이번 힌트는 건너뜁니다");
         break;
       case "end":
         if (round) round.frozen = elapsed();
@@ -206,6 +209,13 @@ window.Player = (() => {
         leave("방장이 방을 닫았습니다.");
         break;
     }
+  }
+
+  // 힌트 회차(관리자 기준 at 밀리초)마다 시계를 관리자에 맞춘다: 화면이 꺼졌다 켜진 휴대폰의 밀림 보정
+  function resync(at) {
+    if (!round || round.frozen !== undefined || typeof at !== "number") return;
+    round.t0 = now() - at;
+    renderClock();
   }
 
   function newRound(r) {
@@ -353,7 +363,9 @@ window.Player = (() => {
       e.preventDefault();
       submit();
     });
-    timer = setInterval(renderClock, 250);
+    // 시계는 페이지가 열려 있는 동안 계속 돈다 (방을 나갔다 다시 들어와도 멈추지 않게)
+    setInterval(renderClock, 250);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) renderClock(); });
     $("#join-name").value = localStorage.getItem("hwm:name") || "";
     const room = HWNet.normCode(new URLSearchParams(location.search).get("room"));
     if (room) {
